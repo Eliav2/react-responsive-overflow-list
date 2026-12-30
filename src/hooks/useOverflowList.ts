@@ -135,7 +135,7 @@ export function useOverflowList<
       return false;
     }
 
-    if (!overflowIndicatorRef.current) return false;
+    if (!containerRef.current || !overflowIndicatorRef.current) return false;
     const rowData = getRowPositionsData(containerRef, overflowIndicatorRef);
     if (!rowData) return false;
 
@@ -158,9 +158,13 @@ export function useOverflowList<
     // zeros, which is past the last row at most scroll positions and would subtract until no item is left.
     const hasBox = overflowIndicatorRef.current.getClientRects().length > 0;
     const isBelowLastRow = overflowMiddleY > lastRow.bottom;
-    // Both edges, because an indicator with no height at the top of the last row ends where that row starts.
+    // Looked for only when rows stack upwards: in any other list an indicator above the items is on their line,
+    // aligned apart from them (`align-self`). Both edges are compared, because an indicator with no height at
+    // the top of the last row ends where that row starts.
     const isAboveLastRow =
-      Math.round(overflowRect.top) < lastRow.top && Math.round(overflowRect.bottom) <= lastRow.top;
+      getComputedStyle(containerRef.current).flexWrap === "wrap-reverse" &&
+      Math.round(overflowRect.top) < lastRow.top &&
+      Math.round(overflowRect.bottom) <= lastRow.top;
     const indicatorOpensNewRow = hasBox && (isBelowLastRow || isAboveLastRow);
     if (itemRowCount > maxRows || indicatorOpensNewRow) {
       setSubtractCount((c) => c + 1);

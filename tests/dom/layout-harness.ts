@@ -42,6 +42,11 @@ function declaredHeight(element: Element): number {
   return raw === null ? ROW_HEIGHT : Number(raw);
 }
 
+/** Distance from the top of its row, for an element that `align-self` places elsewhere in a tall line. */
+function declaredOffset(element: Element): number {
+  return Number(element.getAttribute("data-test-offset") ?? 0);
+}
+
 /** True when the element has no box: hidden the way the component hides overflowed items, or `display: contents`. */
 function isHidden(element: Element): boolean {
   const style = (element as HTMLElement).style;
@@ -96,6 +101,10 @@ function layoutOf(container: Element): Map<Element, { x: number; y: number; widt
       if (isHidden(child) || isOutOfFlow(child)) continue;
       rect.y = 2 * state.containerTop + rowIndex * rowStep - rect.y;
     }
+  }
+
+  for (const [child, rect] of rects) {
+    if (!isHidden(child) && !isOutOfFlow(child)) rect.y += declaredOffset(child);
   }
 
   return rects;

@@ -41,6 +41,8 @@ interface ListOptions {
   indicatorDisplay?: "none" | "contents";
   /** Height of the overflow indicator, a full row by default. */
   indicatorHeight?: number;
+  /** Distance of the overflow indicator from the top of its row. */
+  indicatorOffset?: number;
   itemWidths?: number[];
   itemCount?: number;
   maxRows?: number;
@@ -62,6 +64,7 @@ function renderList(options: ListOptions) {
     rowGap,
     indicatorDisplay,
     indicatorHeight,
+    indicatorOffset,
     itemWidths,
     itemCount = 5,
     maxRows = 1,
@@ -106,6 +109,7 @@ function renderList(options: ListOptions) {
           data-testid="indicator"
           data-test-width={INDICATOR_WIDTH}
           data-test-height={indicatorHeight}
+          data-test-offset={indicatorOffset}
           style={{ display: indicatorDisplay }}
         >
           +{hidden.length}
@@ -182,11 +186,21 @@ describe("fitting items into the container", () => {
     expect(list.rowCount()).toBe(1);
   });
 
-  it("leaves the items alone when an indicator with no height sits on their row", () => {
-    const list = renderList({ containerWidth: 250, containerTop: 40, rowGap: 8, itemCount: 5, indicatorHeight: 0 });
+  it.each([false, true])(
+    "leaves the items alone when an indicator with no height sits on their row, wrapReverse: %s",
+    (wrapReverse) => {
+      const list = renderList({ containerWidth: 250, containerTop: 40, wrapReverse, itemCount: 5, indicatorHeight: 0 });
+
+      expect(list.visibleLabels()).toEqual(["item0", "item1", "+3"]);
+      expect(list.rowCount()).toBe(1);
+    },
+  );
+
+  it("leaves the items alone when the indicator is aligned above them on the same line", () => {
+    // One 100px line with `align-items: flex-end` on the items and `align-self: flex-start` on the indicator.
+    const list = renderList({ containerWidth: 250, containerTop: 120, itemCount: 5, fixedHeight: 100, indicatorOffset: -80 });
 
     expect(list.visibleLabels()).toEqual(["item0", "item1", "+3"]);
-    expect(list.rowCount()).toBe(1);
   });
 
   it("respects maxRows greater than one", () => {
