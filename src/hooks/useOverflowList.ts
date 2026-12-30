@@ -155,7 +155,9 @@ export function useOverflowList<
     // indicator opens a new row past the last item row: below it, or above it
     // when rows stack upwards (`flex-wrap: wrap-reverse`).
     const isBelowLastRow = overflowMiddleY > lastRow.bottom;
-    const isAboveLastRow = Math.round(overflowRect.bottom) <= lastRow.top;
+    // An indicator with no height is on no row. Its rect can read as all zeros (`display: contents` or
+    // `display: none`), which is above any list in view and would subtract until no item is left.
+    const isAboveLastRow = overflowRect.height > 0 && Math.round(overflowRect.bottom) <= lastRow.top;
     const indicatorOpensNewRow = isBelowLastRow || isAboveLastRow;
     if (itemRowCount > maxRows || indicatorOpensNewRow) {
       setSubtractCount((c) => c + 1);

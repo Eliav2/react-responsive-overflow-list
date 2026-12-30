@@ -35,6 +35,8 @@ interface ListOptions {
   containerTop?: number;
   /** Stack rows upwards, the way `flex-wrap: wrap-reverse` does. */
   wrapReverse?: boolean;
+  /** `display` of the overflow indicator. */
+  indicatorDisplay?: "none" | "contents";
   itemWidths?: number[];
   itemCount?: number;
   maxRows?: number;
@@ -53,6 +55,7 @@ function renderList(options: ListOptions) {
     containerWidth,
     containerTop,
     wrapReverse,
+    indicatorDisplay,
     itemWidths,
     itemCount = 5,
     maxRows = 1,
@@ -93,7 +96,7 @@ function renderList(options: ListOptions) {
           }
         : {})}
       renderOverflow={(hidden) => (
-        <span data-testid="indicator" data-test-width={INDICATOR_WIDTH}>
+        <span data-testid="indicator" data-test-width={INDICATOR_WIDTH} style={{ display: indicatorDisplay }}>
           +{hidden.length}
         </span>
       )}
@@ -152,6 +155,12 @@ describe("fitting items into the container", () => {
     // 100 + 100 leaves 50 for the 40-wide indicator.
     expect(list.visibleLabels()).toEqual(["item0", "item1", "+3"]);
     expect(list.rowCount()).toBe(1);
+  });
+
+  it.each(["none", "contents"] as const)("keeps the fitting items when the indicator is display: %s", (indicatorDisplay) => {
+    const list = renderList({ containerWidth: 250, containerTop: 40, itemCount: 5, indicatorDisplay });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1"]);
   });
 
   it("respects maxRows greater than one", () => {

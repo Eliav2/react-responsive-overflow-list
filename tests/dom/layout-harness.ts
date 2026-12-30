@@ -33,10 +33,10 @@ function declaredWidth(element: Element): number {
   return raw === null ? 0 : Number(raw);
 }
 
-/** True when the element is hidden the way the component hides overflowed items. */
+/** True when the element has no box: hidden the way the component hides overflowed items, or `display: contents`. */
 function isHidden(element: Element): boolean {
   const style = (element as HTMLElement).style;
-  if (style?.display === "none") return true;
+  if (style?.display === "none" || style?.display === "contents") return true;
   return element.getAttribute("data-test-hidden") === "true";
 }
 
