@@ -16,13 +16,19 @@ const GAP = 0;
 export interface HarnessOptions {
   /** Width available to the container's content box. */
   containerWidth: number;
+  /** Viewport-relative top of the container. Negative once the page is scrolled past it. Default 0. */
+  containerTop?: number;
+  /** Space between rows. Default 0. */
+  rowGap?: number;
 }
 
 interface HarnessState {
   containerWidth: number;
+  containerTop: number;
+  rowGap: number;
 }
 
-const state: HarnessState = { containerWidth: 0 };
+const state: HarnessState = { containerWidth: 0, containerTop: 0, rowGap: 0 };
 
 /** Width an element reports. Elements without `data-test-width` measure as zero-width. */
 function declaredWidth(element: Element): number {
@@ -30,10 +36,21 @@ function declaredWidth(element: Element): number {
   return raw === null ? 0 : Number(raw);
 }
 
-/** True when the element is hidden the way the component hides overflowed items. */
+/** Height an element reports. A row is `ROW_HEIGHT` tall unless `data-test-height` says otherwise. */
+function declaredHeight(element: Element): number {
+  const raw = element.getAttribute("data-test-height");
+  return raw === null ? ROW_HEIGHT : Number(raw);
+}
+
+/** Distance from the top of its row, for an element that `align-self` places elsewhere in a tall line. */
+function declaredOffset(element: Element): number {
+  return Number(element.getAttribute("data-test-offset") ?? 0);
+}
+
+/** True when the element has no box: hidden the way the component hides overflowed items, or `display: contents`. */
 function isHidden(element: Element): boolean {
   const style = (element as HTMLElement).style;
-  if (style?.display === "none") return true;
+  if (style?.display === "none" || style?.display === "contents") return true;
   return element.getAttribute("data-test-hidden") === "true";
 }
 
@@ -48,6 +65,7 @@ function isOutOfFlow(element: Element): boolean {
  */
 function layoutOf(container: Element): Map<Element, { x: number; y: number; width: number; height: number }> {
   const rects = new Map<Element, { x: number; y: number; width: number; height: number }>();
+  const rowStep = ROW_HEIGHT + state.rowGap;
   let rowIndex = 0;
   let usedInRow = 0;
 
@@ -61,7 +79,7 @@ function layoutOf(container: Element): Map<Element, { x: number; y: number; widt
 
     if (isOutOfFlow(child)) {
       // Out of flow: it has a box, but it does not consume row space and it does not sit on the item row.
-      // Anchored above the container so a naive row grouping would sort it first — the #23 failure mode.
+      // Anchored above the container so a naive row grouping would give it a row of its own — the #23 failure mode.
       rects.set(child, { x: 0, y: -1, width, height: 1 });
       continue;
     }
@@ -73,8 +91,20 @@ function layoutOf(container: Element): Map<Element, { x: number; y: number; widt
     }
 
     const x = usedInRow === 0 ? 0 : usedInRow + GAP;
-    rects.set(child, { x, y: rowIndex * ROW_HEIGHT, width, height: ROW_HEIGHT });
+    rects.set(child, { x, y: state.containerTop + rowIndex * rowStep, width, height: declaredHeight(child) });
     usedInRow = x + width;
+  }
+
+  if ((container as HTMLElement).style.flexWrap === "wrap-reverse") {
+    // Rows stack upwards: the first one sits at the bottom.
+    for (const [child, rect] of rects) {
+      if (isHidden(child) || isOutOfFlow(child)) continue;
+      rect.y = 2 * state.containerTop + rowIndex * rowStep - rect.y;
+    }
+  }
+
+  for (const [child, rect] of rects) {
+    if (!isHidden(child) && !isOutOfFlow(child)) rect.y += declaredOffset(child);
   }
 
   return rects;
@@ -94,9 +124,9 @@ function rectFor(element: Element): { x: number; y: number; width: number; heigh
     const fixedHeight = element.getAttribute("data-test-fixed-height");
     return {
       x: 0,
-      y: 0,
+      y: state.containerTop,
       width: state.containerWidth,
-      height: fixedHeight !== null ? Number(fixedHeight) : Math.max(rows.size, 1) * ROW_HEIGHT,
+      height: fixedHeight !== null ? Number(fixedHeight) : Math.max(rows.size, 1) * (ROW_HEIGHT + state.rowGap) - state.rowGap,
     };
   }
 
@@ -107,8 +137,10 @@ function rectFor(element: Element): { x: number; y: number; width: number; heigh
  * Installs the layout model plus a ResizeObserver that reports the container's box, the way a browser's does.
  * Returns a handle for driving the container's width. Call `restore()` in cleanup.
  */
-export function installLayoutHarness({ containerWidth }: HarnessOptions) {
+export function installLayoutHarness({ containerWidth, containerTop = 0, rowGap = 0 }: HarnessOptions) {
   state.containerWidth = containerWidth;
+  state.containerTop = containerTop;
+  state.rowGap = rowGap;
 
   const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
   const originalGetClientRects = Element.prototype.getClientRects;

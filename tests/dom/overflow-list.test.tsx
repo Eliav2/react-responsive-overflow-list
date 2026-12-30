@@ -31,6 +31,18 @@ interface Item {
 
 interface ListOptions {
   containerWidth: number;
+  /** Viewport-relative top of the list, negative once it is scrolled partly out of view. */
+  containerTop?: number;
+  /** Stack rows upwards, the way `flex-wrap: wrap-reverse` does. */
+  wrapReverse?: boolean;
+  /** Space between rows. */
+  rowGap?: number;
+  /** `display` of the overflow indicator. */
+  indicatorDisplay?: "none" | "contents";
+  /** Height of the overflow indicator, a full row by default. */
+  indicatorHeight?: number;
+  /** Distance of the overflow indicator from the top of its row. */
+  indicatorOffset?: number;
   itemWidths?: number[];
   itemCount?: number;
   maxRows?: number;
@@ -47,6 +59,12 @@ interface ListOptions {
 function renderList(options: ListOptions) {
   const {
     containerWidth,
+    containerTop,
+    wrapReverse,
+    rowGap,
+    indicatorDisplay,
+    indicatorHeight,
+    indicatorOffset,
     itemWidths,
     itemCount = 5,
     maxRows = 1,
@@ -56,7 +74,7 @@ function renderList(options: ListOptions) {
     observeItemSizes,
   } = options;
 
-  harness = installLayoutHarness({ containerWidth });
+  harness = installLayoutHarness({ containerWidth, containerTop, rowGap });
 
   const widths = itemWidths ?? Array.from({ length: itemCount }, () => ITEM_WIDTH);
   const toItems = (source: number[]): Item[] => source.map((width, index) => ({ label: `item${index}`, width }));
@@ -67,6 +85,7 @@ function renderList(options: ListOptions) {
       maxRows={maxRows}
       observeItemSizes={observeItemSizes}
       data-test-container=""
+      style={wrapReverse ? { flexWrap: "wrap-reverse" } : undefined}
       {...(fixedHeight !== undefined ? { "data-test-fixed-height": String(fixedHeight) } : {})}
       renderItem={(item) => {
         onRender?.();
@@ -86,7 +105,13 @@ function renderList(options: ListOptions) {
           }
         : {})}
       renderOverflow={(hidden) => (
-        <span data-testid="indicator" data-test-width={INDICATOR_WIDTH}>
+        <span
+          data-testid="indicator"
+          data-test-width={INDICATOR_WIDTH}
+          data-test-height={indicatorHeight}
+          data-test-offset={indicatorOffset}
+          style={{ display: indicatorDisplay }}
+        >
           +{hidden.length}
         </span>
       )}
@@ -147,6 +172,37 @@ describe("fitting items into the container", () => {
     expect(list.rowCount()).toBe(1);
   });
 
+  it.each(["none", "contents"] as const)("keeps the fitting items when the indicator is display: %s", (indicatorDisplay) => {
+    const list = renderList({ containerWidth: 250, containerTop: 40, itemCount: 5, indicatorDisplay });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1"]);
+  });
+
+  it("makes room for an indicator with no height that wraps below", () => {
+    // Two items fill the row, so the indicator wraps although it takes no height of its own.
+    const list = renderList({ containerWidth: 200, containerTop: 40, rowGap: 8, itemCount: 5, indicatorHeight: 0 });
+
+    expect(list.visibleLabels()).toEqual(["item0", "+4"]);
+    expect(list.rowCount()).toBe(1);
+  });
+
+  it.each([false, true])(
+    "leaves the items alone when an indicator with no height sits on their row, wrapReverse: %s",
+    (wrapReverse) => {
+      const list = renderList({ containerWidth: 250, containerTop: 40, wrapReverse, itemCount: 5, indicatorHeight: 0 });
+
+      expect(list.visibleLabels()).toEqual(["item0", "item1", "+3"]);
+      expect(list.rowCount()).toBe(1);
+    },
+  );
+
+  it("leaves the items alone when the indicator is aligned above them on the same line", () => {
+    // One 100px line with `align-items: flex-end` on the items and `align-self: flex-start` on the indicator.
+    const list = renderList({ containerWidth: 250, containerTop: 120, itemCount: 5, fixedHeight: 100, indicatorOffset: -80 });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1", "+3"]);
+  });
+
   it("respects maxRows greater than one", () => {
     const list = renderList({ containerWidth: 250, itemCount: 6, maxRows: 2 });
 
@@ -177,6 +233,41 @@ describe("children that are not items (#23)", () => {
 
     expect(list.visibleLabels()).toEqual(before);
     expect(list.rowCount()).toBe(1);
+  });
+});
+
+describe("rows scrolled above the viewport", () => {
+  // Rows are 20px tall, so these put the list in view, its first row partly out, its first row exactly out,
+  // its second row partly out, and all of it out.
+  const CONTAINER_TOPS = [40, -10, -20, -30, -200];
+
+  it.each(CONTAINER_TOPS)("counts the items of the first row with the list's top at %ipx", (containerTop) => {
+    // Three items on the first row, one on the second, so reading the wrong row gives a different count.
+    const list = renderList({ containerWidth: 250, containerTop, itemWidths: [60, 60, 60, 200, 60] });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1", "item2", "+2"]);
+    expect(list.rowCount()).toBe(1);
+  });
+
+  it.each(CONTAINER_TOPS)("keeps the indicator beside the last row with the list's top at %ipx", (containerTop) => {
+    const list = renderList({ containerWidth: 250, containerTop, itemCount: 6, maxRows: 2 });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1", "item2", "item3", "+2"]);
+    expect(list.rowCount()).toBe(2);
+  });
+
+  it("keeps the fitting items when the indicator has no box and the last row is above the edge", () => {
+    const list = renderList({ containerWidth: 250, containerTop: -200, itemCount: 5, indicatorDisplay: "contents" });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1"]);
+  });
+
+  it.each(CONTAINER_TOPS)("respects maxRows when rows stack upwards with the list's top at %ipx", (containerTop) => {
+    // Two items fill a row, so the indicator only fits once one of them is gone.
+    const list = renderList({ containerWidth: 200, containerTop, wrapReverse: true, itemCount: 6, maxRows: 2 });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1", "item2", "+3"]);
+    expect(list.rowCount()).toBe(2);
   });
 });
 

@@ -10,11 +10,16 @@ export interface NodePosition {
   top: number;
 }
 
-export function groupNodesByTopPosition(nodes: HTMLElement[]): Record<number, NodePosition> {
-  if (nodes.length === 0) return {};
-
-  const result: Record<number, NodePosition> = {};
-  let lastRowKey: number | undefined;
+/**
+ * Rows in document order, each under the `top` of its first element.
+ *
+ * A Map rather than a plain object, because an object does not keep this order: it lists non-negative
+ * integer keys first and negative ones after them. `top` is relative to the viewport, so once the first row
+ * is scrolled above the edge its key is negative, and it would be read back as the last row.
+ */
+function groupNodesIntoRows(nodes: HTMLElement[]): Map<number, NodePosition> {
+  const rows = new Map<number, NodePosition>();
+  let lastRow: NodePosition | undefined;
 
   nodes.forEach((node) => {
     const rect = node.getBoundingClientRect();
@@ -22,23 +27,29 @@ export function groupNodesByTopPosition(nodes: HTMLElement[]): Record<number, No
     const bottom = Math.round(rect.bottom);
 
     // Check if this element overlaps vertically with the last row
-    const lastRow = lastRowKey !== undefined ? result[lastRowKey] : undefined;
     if (lastRow && top < lastRow.bottom && bottom > lastRow.top) {
       lastRow.top = Math.min(lastRow.top, top);
       lastRow.bottom = Math.max(lastRow.bottom, bottom);
       lastRow.elements.add(node);
     } else {
-      result[top] = {
-        elements: new Set<HTMLElement>(),
-        bottom: bottom,
-        top: top,
-      };
-      result[top].elements.add(node);
-      lastRowKey = top;
+      lastRow = { elements: new Set([node]), bottom, top };
+      rows.set(top, lastRow);
     }
   });
 
-  return result;
+  return rows;
+}
+
+function toPositionRecord(rows: Map<number, NodePosition>): Record<number, NodePosition> {
+  const record: Record<number, NodePosition> = {};
+  rows.forEach((row, position) => {
+    record[position] = row;
+  });
+  return record;
+}
+
+export function groupNodesByTopPosition(nodes: HTMLElement[]): Record<number, NodePosition> {
+  return toPositionRecord(groupNodesIntoRows(nodes));
 }
 
 /**
@@ -109,6 +120,9 @@ export function isSameContentSignature(a: number[], b: number[]): boolean {
 /**
  * Helper function to get row information from container
  * Returns itemsSizesMap, rowPositions, and children or null if the container is not available
+ *
+ * `rowPositions` lists the rows in document order. Read the rows through it, never through the keys of
+ * `itemsSizesMap`, whose order breaks once a row is above the viewport.
  */
 export function getRowPositionsData(
   containerRef: React.RefObject<HTMLElement | null>,
@@ -125,17 +139,17 @@ export function getRowPositionsData(
     (child) => overflowRef.current !== child && isLaidOutInFlow(child),
   ) as HTMLElement[];
 
-  // Row keys are read in ascending numeric order, so any of the children filtered out above would sort
-  // ahead of the real items and be measured as the first row — which reports a visible count of however
-  // many non-items there were, and (since v0.4.1's `itemRowCount > maxRows` check) makes
-  // `updateOverflowIndicator` subtract until the list collapses to a bare overflow indicator.
+  // Rows are read in document order, so any of the children filtered out above would become a row of its own
+  // among the items' rows. That reports a visible count of however many non-items it held when it comes
+  // first, and (since v0.4.1's `itemRowCount > maxRows` check) makes `updateOverflowIndicator` subtract
+  // until the list collapses to a bare overflow indicator.
   if (children.length === 0) return null;
 
   // Group elements by their vertical position (rows)
-  const itemsSizesMap = groupNodesByTopPosition(children);
+  const rows = groupNodesIntoRows(children);
 
   // Get all the vertical positions (rows)
-  const rowPositions = Object.keys(itemsSizesMap).map(Number);
+  const rowPositions = Array.from(rows.keys());
 
-  return { itemsSizesMap, rowPositions, children };
+  return { itemsSizesMap: toPositionRecord(rows), rowPositions, children };
 }

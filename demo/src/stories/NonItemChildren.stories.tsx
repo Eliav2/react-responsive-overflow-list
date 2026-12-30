@@ -18,7 +18,7 @@ import { OverflowList } from "react-responsive-overflow-list";
  *    the container but `position: fixed`, so they are out of flow and their top lands outside the
  *    items' row.
  *
- * Row keys are read in ascending numeric order, so either kind sorts *ahead* of the real items and gets
+ * Row keys were read back in ascending order, so either kind sorted *ahead* of the real items and got
  * measured as the first row. `countVisibleItems` then reports however many non-items that row held, and
  * the inflated row count makes `updateOverflowIndicator` (since v0.4.1's `itemRowCount > maxRows`
  * check) subtract until the list collapses to a bare overflow indicator.
