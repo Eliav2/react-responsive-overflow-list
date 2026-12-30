@@ -216,6 +216,12 @@ describe("rows scrolled above the viewport", () => {
     expect(list.rowCount()).toBe(2);
   });
 
+  it("keeps the fitting items when the indicator has no box and the last row is above the edge", () => {
+    const list = renderList({ containerWidth: 250, containerTop: -200, itemCount: 5, indicatorDisplay: "contents" });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1"]);
+  });
+
   it.each(CONTAINER_TOPS)("respects maxRows when rows stack upwards with the list's top at %ipx", (containerTop) => {
     // Two items fill a row, so the indicator only fits once one of them is gone.
     const list = renderList({ containerWidth: 200, containerTop, wrapReverse: true, itemCount: 6, maxRows: 2 });
