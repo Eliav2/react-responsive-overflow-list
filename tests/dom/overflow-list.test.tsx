@@ -35,8 +35,12 @@ interface ListOptions {
   containerTop?: number;
   /** Stack rows upwards, the way `flex-wrap: wrap-reverse` does. */
   wrapReverse?: boolean;
+  /** Space between rows. */
+  rowGap?: number;
   /** `display` of the overflow indicator. */
   indicatorDisplay?: "none" | "contents";
+  /** Height of the overflow indicator, a full row by default. */
+  indicatorHeight?: number;
   itemWidths?: number[];
   itemCount?: number;
   maxRows?: number;
@@ -55,7 +59,9 @@ function renderList(options: ListOptions) {
     containerWidth,
     containerTop,
     wrapReverse,
+    rowGap,
     indicatorDisplay,
+    indicatorHeight,
     itemWidths,
     itemCount = 5,
     maxRows = 1,
@@ -65,7 +71,7 @@ function renderList(options: ListOptions) {
     observeItemSizes,
   } = options;
 
-  harness = installLayoutHarness({ containerWidth, containerTop });
+  harness = installLayoutHarness({ containerWidth, containerTop, rowGap });
 
   const widths = itemWidths ?? Array.from({ length: itemCount }, () => ITEM_WIDTH);
   const toItems = (source: number[]): Item[] => source.map((width, index) => ({ label: `item${index}`, width }));
@@ -96,7 +102,12 @@ function renderList(options: ListOptions) {
           }
         : {})}
       renderOverflow={(hidden) => (
-        <span data-testid="indicator" data-test-width={INDICATOR_WIDTH} style={{ display: indicatorDisplay }}>
+        <span
+          data-testid="indicator"
+          data-test-width={INDICATOR_WIDTH}
+          data-test-height={indicatorHeight}
+          style={{ display: indicatorDisplay }}
+        >
           +{hidden.length}
         </span>
       )}
@@ -161,6 +172,21 @@ describe("fitting items into the container", () => {
     const list = renderList({ containerWidth: 250, containerTop: 40, itemCount: 5, indicatorDisplay });
 
     expect(list.visibleLabels()).toEqual(["item0", "item1"]);
+  });
+
+  it("makes room for an indicator with no height that wraps below", () => {
+    // Two items fill the row, so the indicator wraps although it takes no height of its own.
+    const list = renderList({ containerWidth: 200, containerTop: 40, rowGap: 8, itemCount: 5, indicatorHeight: 0 });
+
+    expect(list.visibleLabels()).toEqual(["item0", "+4"]);
+    expect(list.rowCount()).toBe(1);
+  });
+
+  it("leaves the items alone when an indicator with no height sits on their row", () => {
+    const list = renderList({ containerWidth: 250, containerTop: 40, rowGap: 8, itemCount: 5, indicatorHeight: 0 });
+
+    expect(list.visibleLabels()).toEqual(["item0", "item1", "+3"]);
+    expect(list.rowCount()).toBe(1);
   });
 
   it("respects maxRows greater than one", () => {
