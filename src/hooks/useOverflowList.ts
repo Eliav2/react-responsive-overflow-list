@@ -152,8 +152,11 @@ export function useOverflowList<
     const itemRowCount = rowPositions.length;
 
     // Subtract if either the visible items overflow maxRows, or the overflow
-    // indicator opens a new row below the last item row.
-    const indicatorOpensNewRow = overflowMiddleY > lastRow.bottom;
+    // indicator opens a new row past the last item row: below it, or above it
+    // when rows stack upwards (`flex-wrap: wrap-reverse`).
+    const isBelowLastRow = overflowMiddleY > lastRow.bottom;
+    const isAboveLastRow = Math.round(overflowRect.bottom) <= lastRow.top;
+    const indicatorOpensNewRow = isBelowLastRow || isAboveLastRow;
     if (itemRowCount > maxRows || indicatorOpensNewRow) {
       setSubtractCount((c) => c + 1);
       return true;

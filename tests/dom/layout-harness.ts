@@ -16,13 +16,16 @@ const GAP = 0;
 export interface HarnessOptions {
   /** Width available to the container's content box. */
   containerWidth: number;
+  /** Viewport-relative top of the container. Negative once the page is scrolled past it. Default 0. */
+  containerTop?: number;
 }
 
 interface HarnessState {
   containerWidth: number;
+  containerTop: number;
 }
 
-const state: HarnessState = { containerWidth: 0 };
+const state: HarnessState = { containerWidth: 0, containerTop: 0 };
 
 /** Width an element reports. Elements without `data-test-width` measure as zero-width. */
 function declaredWidth(element: Element): number {
@@ -61,7 +64,7 @@ function layoutOf(container: Element): Map<Element, { x: number; y: number; widt
 
     if (isOutOfFlow(child)) {
       // Out of flow: it has a box, but it does not consume row space and it does not sit on the item row.
-      // Anchored above the container so a naive row grouping would sort it first — the #23 failure mode.
+      // Anchored above the container so a naive row grouping would give it a row of its own — the #23 failure mode.
       rects.set(child, { x: 0, y: -1, width, height: 1 });
       continue;
     }
@@ -73,8 +76,16 @@ function layoutOf(container: Element): Map<Element, { x: number; y: number; widt
     }
 
     const x = usedInRow === 0 ? 0 : usedInRow + GAP;
-    rects.set(child, { x, y: rowIndex * ROW_HEIGHT, width, height: ROW_HEIGHT });
+    rects.set(child, { x, y: state.containerTop + rowIndex * ROW_HEIGHT, width, height: ROW_HEIGHT });
     usedInRow = x + width;
+  }
+
+  if ((container as HTMLElement).style.flexWrap === "wrap-reverse") {
+    // Rows stack upwards: the first one sits at the bottom.
+    for (const [child, rect] of rects) {
+      if (isHidden(child) || isOutOfFlow(child)) continue;
+      rect.y = 2 * state.containerTop + rowIndex * ROW_HEIGHT - rect.y;
+    }
   }
 
   return rects;
@@ -94,7 +105,7 @@ function rectFor(element: Element): { x: number; y: number; width: number; heigh
     const fixedHeight = element.getAttribute("data-test-fixed-height");
     return {
       x: 0,
-      y: 0,
+      y: state.containerTop,
       width: state.containerWidth,
       height: fixedHeight !== null ? Number(fixedHeight) : Math.max(rows.size, 1) * ROW_HEIGHT,
     };
@@ -107,8 +118,9 @@ function rectFor(element: Element): { x: number; y: number; width: number; heigh
  * Installs the layout model plus a ResizeObserver that reports the container's box, the way a browser's does.
  * Returns a handle for driving the container's width. Call `restore()` in cleanup.
  */
-export function installLayoutHarness({ containerWidth }: HarnessOptions) {
+export function installLayoutHarness({ containerWidth, containerTop = 0 }: HarnessOptions) {
   state.containerWidth = containerWidth;
+  state.containerTop = containerTop;
 
   const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
   const originalGetClientRects = Element.prototype.getClientRects;

@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.5.1
+
+- Fixed items being hidden although they fit when the list is measured while its first row is above the top edge of the
+  viewport. Rows were kept in an object keyed by their viewport-relative `top` and read back with `Object.keys`, which
+  lists negative keys after all the others, so a first row scrolled out of view was read as the last one. The visible
+  count was then taken from the wrong row, or the overflow indicator was compared against the wrong row and kept
+  subtracting items, and the list stayed that way until something measured it again. Rows are now read in document
+  order, wherever the list is on the page.
+- Fixed the overflow indicator taking an extra row, past `maxRows`, in lists whose rows stack upwards
+  (`flex-wrap: wrap-reverse`).
+
 ## 0.4.3
 
 - Fixed a stale visible count when items change size on their own (#21). Measurement was only re-triggered by
